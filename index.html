@@ -2593,8 +2593,9 @@ service cloud.firestore {
       return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
     }
 
-    function buildInviteLink() {
+    function buildInviteLink(self) {
       const payload = { i: sync.cfg.name, r: sync.cfg.room, c: sync.cfg.config };
+      if (self) payload.s = 1;
       return location.href.split('#')[0] + '#join=' + b64urlEncode(JSON.stringify(payload));
     }
 
@@ -2607,7 +2608,7 @@ service cloud.firestore {
         const room = normalizeRoomCode(data.r);
         const config = data.c && data.c.apiKey && data.c.projectId ? data.c : null;
         if (inviter && room && config) {
-          sync.cfg = { name: partnerNameOf(inviter), room, config };
+          sync.cfg = { name: data.s ? inviter : partnerNameOf(inviter), room, config };
           saveSyncCfg();
           try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
           return true;
@@ -3044,6 +3045,15 @@ service cloud.firestore {
             <button type="button" data-t-action="share-invite" class="flex-1 min-h-[40px] text-xs font-bold text-white bg-indigo-600 rounded-xl">공유하기</button>
             <button type="button" data-t-action="copy-invite" class="flex-1 min-h-[40px] text-xs font-bold text-indigo-700 bg-white border border-indigo-200 rounded-xl">링크 복사</button>
           </div>
+        </section>
+        <section class="rounded-2xl border border-slate-200 p-4 space-y-2">
+          <div class="text-sm font-bold text-slate-900">내 다른 기기(폰·PC)에서 연결하기</div>
+          <p class="text-xs text-slate-600">폰과 컴퓨터는 저장 공간이 따로라 기기마다 한 번씩 연결해야 해요. 이 링크를 <b>내 다른 기기</b>에서 열면 <b>${escapeHtml(sync.cfg.name)}</b>(나)로 바로 연결돼요. 지은 님(상대)에게는 위쪽 초대 링크를 보내세요.</p>
+          <p class="text-[11px] text-amber-700">⚠️ 기록(운동·식단)은 기기별로 따로 저장돼요. 다른 기기로 옮기려면 💾 백업에서 파일로 저장 → 그 기기에서 불러오기를 하세요.</p>
+          <div class="flex gap-2">
+            <button type="button" data-t-action="share-self" class="flex-1 min-h-[40px] text-xs font-bold text-white bg-slate-700 rounded-xl">내 기기로 보내기</button>
+            <button type="button" data-t-action="copy-self" class="flex-1 min-h-[40px] text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-xl">링크 복사</button>
+          </div>
         </section>` : '';
       return `
         ${connected ? statusLineHtml() : ''}
@@ -3177,6 +3187,16 @@ service cloud.firestore {
         }
         const ok = await copyText(url);
         showToast(ok ? '초대 링크를 복사했어요.' : '링크를 길게 눌러 복사해 주세요.');
+      } else if (action === 'copy-self') {
+        const ok = await copyText(buildInviteLink(true));
+        showToast(ok ? '내 기기용 링크를 복사했어요. 폰에서 열어 주세요.' : '복사에 실패했어요. 다시 시도해 주세요.');
+      } else if (action === 'share-self') {
+        const url = buildInviteLink(true);
+        if (navigator.share) {
+          try { await navigator.share({ title: '규한♡지은 운동 기록 (내 기기용)', text: '내 다른 기기에서 열어 연결하세요', url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
+        }
+        const ok = await copyText(url);
+        showToast(ok ? '내 기기용 링크를 복사했어요. 폰에서 열어 주세요.' : '복사에 실패했어요. 다시 시도해 주세요.');
       } else if (action === 'copy-rules') {
         const ok = await copyText(FIRESTORE_RULES);
         showToast(ok ? 'Firestore 규칙을 복사했어요.' : '규칙을 길게 눌러 복사해 주세요.');
